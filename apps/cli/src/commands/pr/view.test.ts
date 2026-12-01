@@ -1,6 +1,6 @@
 import { openOrPrintUrl } from "@repo/backlog-utils";
 import consola from "consola";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { itOutputsJson, parseCommand } from "@repo/test-utils";
 
 const mockClient = vi.hoisted(() => ({
@@ -114,5 +114,80 @@ describe("pr view", () => {
     const allCalls = vi.mocked(consola.log).mock.calls.map((c) => String(c[0]));
     expect(allCalls.every((c) => !c.includes("Merged at"))).toBe(true);
     expect(allCalls.every((c) => !c.includes("Closed at"))).toBe(true);
+  });
+});
+
+const mergedPullRequest = {
+  ...samplePullRequest,
+  status: { id: 3, name: "Merged" },
+  updated: "2026-11-29T09:58:13Z",
+  mergeAt: "2026-11-29T09:58:13Z",
+  closeAt: "2026-11-29T09:58:13Z",
+};
+
+const closedPullRequest = {
+  ...samplePullRequest,
+  status: { id: 2, name: "Closed" },
+  updated: "2025-01-03T00:00:00Z",
+  closeAt: "2025-01-03T00:00:00Z",
+};
+
+const waitForMerge = async (extraArgs: string[]): Promise<unknown> => {
+  const settled = parseCommand(
+    () => import("./view"),
+    ["42", "--project", "PROJ", "--repo", "repo", "--wait-merged", ...extraArgs],
+  ).then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  await vi.runAllTimersAsync();
+  return settled;
+};
+
+describe("pr view --wait-merged", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("reads the pull request again until Backlog reports it merged", async () => {
+    mockClient.getPullRequest
+      .mockResolvedValueOnce(samplePullRequest)
+      .mockResolvedValueOnce(mergedPullRequest);
+
+    const error = await waitForMerge([]);
+
+    expect(error).toBeUndefined();
+    expect(mockClient.getPullRequest).toHaveBeenCalledTimes(2);
+    expect(consola.log).toHaveBeenCalledWith(expect.stringContaining("Merged"));
+    const statusLines = vi
+      .mocked(consola.log)
+      .mock.calls.map((c) => String(c[0]))
+      .filter((line) => line.includes("Open"));
+    expect(statusLines).toHaveLength(0);
+  });
+
+  it("fails with a timeout message when the pull request is still open at the deadline", async () => {
+    mockClient.getPullRequest.mockResolvedValue(samplePullRequest);
+
+    const error = await waitForMerge(["--timeout", "10"]);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(
+      "Pull request #42 is still Open after 10 seconds. Check that the merge commit is on the remote base branch.",
+    );
+    expect(consola.log).toHaveBeenCalledWith(expect.stringContaining("Open"));
+  });
+
+  it("stops at once when the pull request was closed without merging", async () => {
+    mockClient.getPullRequest.mockResolvedValue(closedPullRequest);
+
+    const error = await waitForMerge([]);
+
+    expect((error as Error).message).toBe("Pull request #42 was closed without merging.");
+    expect(mockClient.getPullRequest).toHaveBeenCalledTimes(1);
   });
 });
