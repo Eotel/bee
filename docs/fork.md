@@ -21,6 +21,9 @@ release workflow publishes only to GitHub Releases.
 - [Comment page warning](https://github.com/Eotel/bee/pull/4): warn on stderr when
   `issue comment --list`, `pr comment --list`, or `pr comments` leaves out comments,
   and add the paging flags to `pr comment --list`.
+- [Wait for a merged pull request](https://github.com/Eotel/bee/pull/7): wait with
+  `pr view --wait-merged` until a pull request merged with Git shows as Merged, and
+  fail when it was closed without merging or is still open at `--timeout`.
 
 Use the installed CLI's `--help` for fork-specific options. The upstream reference
 may omit these changes. Both skills in `skills/` are distributed from the same
