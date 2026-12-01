@@ -119,6 +119,15 @@ bee api issues -X POST -F 'email=@user'                        # literal "@user"
 
 **Pagination** — Commands that accept `--count` return **at most 20 items by default** (not all items). Always check whether the result count equals the limit before assuming you have everything. Use `--count` to change the page size and `--offset` (or `--min-id` / `--max-id`) to fetch subsequent pages.
 
+**Pull requests merged with Git** — When you merge a pull request branch with `git merge` and `git push` instead of the Backlog web UI, Backlog can still report the pull request as Open right after the push. Before reporting the merge, check that the remote base branch has the merge commit, then wait for the pull request status:
+
+```sh
+git ls-remote origin refs/heads/main                             # shows the merge commit you pushed
+bee pr view 42 -p PROJECT -R repo --wait-merged --json number,status,mergeAt
+```
+
+`--wait-merged` reads the pull request every 3 seconds until it is Merged, for up to 60 seconds (`--timeout <seconds>` to change). It exits with an error when the pull request was closed without merging, or when it is still Open at the limit; in that case check the remote branch again instead of reporting the merge.
+
 **`bee browse` for opening pages** — Open Backlog pages in the browser:
 
 ```sh
